@@ -1,5 +1,9 @@
 # RaymanFPS v1.1 — Rayman Origins frame rate unlock (1:1)
 
+## Download
+
+**[⬇ Baixar RaymanFPS v1.1 (zip)](https://github.com/Vevo999/Rayman-Origins-Enhanced-Edition-Unlock-FPS/raw/main/releases/RaymanFPS-v1.1.zip)**
+
 [Português](#português) · [English](#english)
 
 ---
