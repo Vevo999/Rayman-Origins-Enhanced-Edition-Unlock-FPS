@@ -35,6 +35,7 @@ Mod em forma de DLL (`version.dll`) que destrava o FPS do **Rayman Origins Enhan
 | `VSync` | `0` desliga o V-Sync do jogo (para G-Sync/FreeSync). `1` deixa o V-Sync normal. |
 | `VRRCapPercent` | Com `VSync=0`, o FPS fica esta % abaixo dos Hz do monitor (padrão 5). |
 | `VRRCapMargin` | Quadros extras para tirar do limite (padrão 0). |
+| `PreciseLimiter` | 1 = limitador preciso (timer de alta resolução, frame pacing estável como RivaTuner/Special K). 0 = limitador original do jogo. |
 | `JumpFix` | Correção do pulo. `auto:0.962` foi calibrado comparando com 60 FPS. |
 | `SmoothAnim` | `1` deixa as animações suaves, sem travar em 60. |
 | `DisableTrail` | `1` esconde o rastro atrás do personagem. |
@@ -58,7 +59,7 @@ Apague `version.dll` e `RaymanFPS.ini` da pasta do jogo. O mod não altera nenhu
 
 ### Compilar
 ```
-x86_64-w64-mingw32-gcc -O2 -Wall -shared -s -o version.dll src/raymanfps.c src/version.def -static-libgcc
+x86_64-w64-mingw32-gcc -O2 -Wall -shared -s -o version.dll src/raymanfps.c src/version.def -static-libgcc -lwinmm
 ```
 
 ---
@@ -94,6 +95,7 @@ A DLL mod (`version.dll`) that unlocks the frame rate of **Rayman Origins Enhanc
 | `VSync` | `0` turns the game's V-Sync off (for G-Sync/FreeSync). `1` keeps normal V-Sync. |
 | `VRRCapPercent` | With `VSync=0`, the FPS is this % below the monitor Hz (default 5). |
 | `VRRCapMargin` | Extra frames to remove from the cap (default 0). |
+| `PreciseLimiter` | 1 = precise limiter (high-resolution timer, steady frame pacing like RivaTuner/Special K). 0 = the game's own limiter. |
 | `JumpFix` | Jump fix. `auto:0.962` was calibrated against 60 FPS. |
 | `SmoothAnim` | `1` makes animations smooth instead of locked to 60. |
 | `DisableTrail` | `1` hides the trail behind the character. |
@@ -117,7 +119,7 @@ Delete `version.dll` and `RaymanFPS.ini` from the game folder. The mod does not 
 
 ### Build
 ```
-x86_64-w64-mingw32-gcc -O2 -Wall -shared -s -o version.dll src/raymanfps.c src/version.def -static-libgcc
+x86_64-w64-mingw32-gcc -O2 -Wall -shared -s -o version.dll src/raymanfps.c src/version.def -static-libgcc -lwinmm
 ```
 
 ---

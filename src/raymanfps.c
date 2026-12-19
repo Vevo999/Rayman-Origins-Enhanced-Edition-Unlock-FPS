@@ -24,6 +24,7 @@ static HMODULE g_real;
 static int g_logJump;
 static float g_jumpScaleCfg, g_jumpAutoMul = 1.0f;
 static int g_animDiag;
+static int g_precise;
 static int g_noTrail;
 static int g_hits = 1;
 static int g_dumpFields;
@@ -161,6 +162,7 @@ static float pick_target(void) {
     if (!_wcsnicmp(b, L"auto", 4)) { g_jumpScaleCfg = -1.0f; if (b[4] == L':') g_jumpAutoMul = (float)_wtof(b + 5); }
     else g_jumpScaleCfg = (float)_wtof(b); }
   g_animDiag = GetPrivateProfileIntW(L"Debug", L"AnimDiag", 0, ini);
+  g_precise = GetPrivateProfileIntW(L"Settings", L"PreciseLimiter", 1, ini);
   g_noTrail = GetPrivateProfileIntW(L"Settings", L"DisableTrail", 0, ini);
   g_hits = GetPrivateProfileIntW(L"Settings", L"JumpFixHits", 1, ini);
   g_dumpFields = GetPrivateProfileIntW(L"Debug", L"DumpFields", 0, ini);
@@ -716,6 +718,46 @@ static void fix_anim_round(BYTE *base) {
   if (VirtualProtect(p + 7, 1, PAGE_EXECUTE_READWRITE, &old)) { p[7] = 0xEB; VirtualProtect(p + 7, 1, old, &old); FlushInstructionCache(GetCurrentProcess(), p, 16); logf_("anim suave: ativada (pose interpolada a cada quadro)"); }
 }
 
+
+/* ---------------- limitador preciso (frame pacing) ----------------
+ * O loop do jogo espera o proximo quadro com Sleep(1) em laco. Sleep(1) dorme de 1 a 2 ms
+ * (ate 15 ms sem timeBeginPeriod), o que gera tremida no tempo dos quadros. Trocamos essa
+ * chamada por uma espera curta de alta resolucao (~0,2 ms), como RivaTuner/Special K fazem,
+ * e o quadro sai praticamente no tempo exato.
+ */
+static HANDLE g_hrTimer;
+static void WINAPI precise_sleep(DWORD ms) {
+  (void)ms;
+  if (g_hrTimer) {
+    LARGE_INTEGER due; due.QuadPart = -2000;   // 0,2 ms (unidades de 100 ns, relativo)
+    if (SetWaitableTimer(g_hrTimer, &due, 0, NULL, NULL, FALSE)) { WaitForSingleObject(g_hrTimer, 2); return; }
+  }
+  LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+  do { YieldProcessor(); QueryPerformanceCounter(&b); } while ((b.QuadPart - a.QuadPart) * 10000 < f.QuadPart * 2);
+}
+static void install_precise_limiter(BYTE *base) {
+  static const BYTE pat[] = {0xB9,0x01,0x00,0x00,0x00,0xFF,0x15};
+  BYTE *p = base + 0x7a2e4;
+  if (IsBadReadPtr(p, 16) || memcmp(p, pat, sizeof pat)) { logf_("limitador preciso: padrao nao encontrado"); return; }
+  // espaco livre (int3) na secao de codigo para guardar o ponteiro da nossa funcao
+  BYTE *cave = NULL;
+  for (BYTE *q = base + 0x7a400; q < base + 0x400000; q++) {
+    int ok = 1; for (int k = 0; k < 24; k++) if (q[k] != 0xCC) { ok = 0; break; }
+    if (ok) { cave = (BYTE *)(((ULONG_PTR)q + 15) & ~(ULONG_PTR)7); break; }
+  }
+  if (!cave) { logf_("limitador preciso: sem espaco livre"); return; }
+  g_hrTimer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /*HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
+  timeBeginPeriod(1);
+  DWORD old;
+  if (!VirtualProtect(cave, 8, PAGE_EXECUTE_READWRITE, &old)) return;
+  *(void **)cave = (void *)precise_sleep; VirtualProtect(cave, 8, old, &old);
+  INT32 disp = (INT32)(cave - (p + 11));
+  if (!VirtualProtect(p + 7, 4, PAGE_EXECUTE_READWRITE, &old)) return;
+  *(INT32 *)(p + 7) = disp; VirtualProtect(p + 7, 4, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), p, 16);
+  logf_("limitador preciso: ativo (timer de alta resolucao %s)", g_hrTimer ? "sim" : "nao, usando espera ativa");
+}
+
 static DWORD WINAPI gfx_only(LPVOID u) { (void)u; Sleep(15000); log_gfx(); return 0; }
 
 static void init_patch(void) {
@@ -755,6 +797,7 @@ static void init_patch(void) {
   apply();
   g_jumpScale = g_jumpScaleCfg >= 0.0f ? g_jumpScaleCfg : (g_pDt ? g_target / 60.0f * g_jumpAutoMul : 1.0f);
   if (g_animDiag) install_anim_diag(base);
+  if (g_precise) install_precise_limiter(base);
   if (g_fix60) fix_60_consts(base);
   if (g_smoothAnim) fix_anim_round(base);
   if (g_vsyncOffCfg) { g_vsyncOff = 1; install_vsync_off(base, nt); }
