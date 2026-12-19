@@ -31,7 +31,9 @@ static int g_fix60 = 1;
 static int g_liveDbg;
 static int g_smoothAnim = 1;
 static int g_nrules;
-static int g_vsyncOffCfg, g_vrrMargin = 3;
+static int g_vsyncOffCfg, g_vrrMargin = 0, g_autoTarget;
+static float g_vrrPct = 5.0f;
+static float hz_to_target(float raw);
 static void load_rules(const wchar_t *ini);
 static void hook_float_reader(void *ser);
 static int g_pLim = 1, g_pDt = 1, g_pDt2 = 1;
@@ -79,17 +81,26 @@ static DWORD WINAPI load_extra(LPVOID unused) {
 
 /* Taxa de atualizacao do monitor principal. Usa QueryDisplayConfig (valor exato, ex.: 239.96)
  * e cai para EnumDisplaySettings se falhar. */
-static float detect_hz(void) {
+/* taxa exata do monitor cujo nome GDI e' "dev" (ex.: \\.\DISPLAY1); NULL = principal */
+static float detect_hz_dev(const wchar_t *dev) {
   UINT32 np = 0, nm = 0;
   if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) == ERROR_SUCCESS && np && np < 64) {
     DISPLAYCONFIG_PATH_INFO paths[64]; DISPLAYCONFIG_MODE_INFO modes[128];
     if (nm > 128) nm = 128;
     if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths, &nm, modes, NULL) == ERROR_SUCCESS) {
-      // monitor principal = fonte com posicao (0,0)
       for (UINT32 i = 0; i < np; i++) {
-        UINT32 si = paths[i].sourceInfo.modeInfoIdx;
-        if (si < nm && modes[si].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
-            modes[si].sourceMode.position.x == 0 && modes[si].sourceMode.position.y == 0) {
+        int match = 0;
+        if (dev) {
+          DISPLAYCONFIG_SOURCE_DEVICE_NAME sn; memset(&sn, 0, sizeof sn);
+          sn.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME; sn.header.size = sizeof sn;
+          sn.header.adapterId = paths[i].sourceInfo.adapterId; sn.header.id = paths[i].sourceInfo.id;
+          if (DisplayConfigGetDeviceInfo(&sn.header) == ERROR_SUCCESS && !_wcsicmp(sn.viewGdiDeviceName, dev)) match = 1;
+        } else {
+          UINT32 si = paths[i].sourceInfo.modeInfoIdx;
+          if (si < nm && modes[si].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
+              modes[si].sourceMode.position.x == 0 && modes[si].sourceMode.position.y == 0) match = 1;
+        }
+        if (match) {
           DISPLAYCONFIG_RATIONAL r = paths[i].targetInfo.refreshRate;
           if (r.Denominator && r.Numerator) return (float)((double)r.Numerator / r.Denominator);
         }
@@ -97,9 +108,25 @@ static float detect_hz(void) {
     }
   }
   DEVMODEW dm; memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
-  if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
+  if (EnumDisplaySettingsW(dev, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
     return (float)dm.dmDisplayFrequency;
   return 60.f;
+}
+static float detect_hz(void) { return detect_hz_dev(NULL); }
+
+/* Hz do monitor -> FPS alvo. Com V-Sync desligado (VRR) fica VRRCapPercent % abaixo
+ * (padrao 5 %: 240 -> 228, 165 -> 156, 144 -> 136), o que mantem qualquer monitor
+ * G-Sync/FreeSync dentro da faixa do VRR. VRRCapMargin > 0 tira mais N quadros fixos. */
+static float hz_to_target(float raw) {
+  float hz = raw;
+  if (g_vsyncOffCfg) {
+    if (g_vrrPct > 0.f) hz = raw * (1.0f - g_vrrPct / 100.0f);
+    hz = (float)(int)hz;                    // arredonda para baixo: nunca passa do teto do VRR
+    if (g_vrrMargin > 0) hz -= (float)g_vrrMargin;
+  } else hz = (float)(int)(raw + 0.5f);     // com V-Sync: igual ao monitor
+  if (hz < 30.f) hz = 30.f;
+  if (hz > 1000.f) hz = 1000.f;
+  return hz;
 }
 
 static float pick_target(void) {
@@ -141,7 +168,8 @@ static float pick_target(void) {
   g_liveDbg = GetPrivateProfileIntW(L"Debug", L"LiveDebug", 0, ini);
   g_smoothAnim = GetPrivateProfileIntW(L"Settings", L"SmoothAnim", 1, ini);
   g_vsyncOffCfg = !GetPrivateProfileIntW(L"Settings", L"VSync", 1, ini);
-  g_vrrMargin = GetPrivateProfileIntW(L"Settings", L"VRRCapMargin", 3, ini);
+  g_vrrMargin = GetPrivateProfileIntW(L"Settings", L"VRRCapMargin", 0, ini);
+  { wchar_t b[32]; GetPrivateProfileStringW(L"Settings", L"VRRCapPercent", L"5", b, 32, ini); g_vrrPct = (float)_wtof(b); }
   load_rules(ini);
   if (!g_pLim || !g_pDt || !g_pDt2) logf_("Debug: PatchLimiter=%d PatchDt=%d PatchDt2=%d", g_pLim, g_pDt, g_pDt2);
   if (!GetPrivateProfileIntW(L"Settings", L"Enabled", 1, ini)) return 0.f;
@@ -149,9 +177,9 @@ static float pick_target(void) {
   float hz = (float)t;
   if (t <= 0) {
     float raw = detect_hz();
-    hz = (float)(int)(raw + 0.5f);   // o loop do jogo usa um inteiro de quadros/s, entao arredonda
-    if (g_vsyncOffCfg && g_vrrMargin > 0) hz -= (float)g_vrrMargin;  // fica dentro da faixa do G-Sync/FreeSync
-    logf_("TargetFPS=0: taxa do monitor detectada = %.3f Hz, usando %.0f", raw, hz);
+    g_autoTarget = 1;
+    hz = hz_to_target(raw);
+    logf_("TargetFPS=0: monitor principal = %.3f Hz, usando %.0f FPS", raw, hz);
   }
   if (hz < 30.f) hz = 30.f;
   if (hz > 1000.f) hz = 1000.f;
@@ -588,7 +616,28 @@ static HRESULT STDMETHODCALLTYPE hReset(IDirect3DDevice9 *dev, D3DPRESENT_PARAME
   return g_origReset(dev, pp);
 }
 
+static void retarget_for_window(HWND w, D3DPRESENT_PARAMETERS *pp) {
+  if (!g_autoTarget || !g_fps) return;
+  float raw = 0.f;
+  if (pp && !pp->Windowed && pp->FullScreen_RefreshRateInHz > 1) raw = (float)pp->FullScreen_RefreshRateInHz;
+  if (raw <= 0.f) {
+    HWND hw = w ? w : (pp ? pp->hDeviceWindow : NULL);
+    HMONITOR mon = hw ? MonitorFromWindow(hw, MONITOR_DEFAULTTOPRIMARY) : MonitorFromPoint((POINT){0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFOEXW mi; memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
+    if (mon && GetMonitorInfoW(mon, (MONITORINFO *)&mi)) raw = detect_hz_dev(mi.szDevice);
+  }
+  if (raw <= 0.f) return;
+  float t = hz_to_target(raw);
+  if (t == g_target) return;
+  logf_("monitor do jogo: %.3f Hz -> alvo ajustado de %.0f para %.0f FPS", raw, g_target, t);
+  float oldT = g_target;
+  g_target = t;
+  apply();
+  if (g_jumpScaleCfg < 0.0f && g_pDt) g_jumpScale = g_jumpScale * (t / oldT);
+}
+
 static HRESULT STDMETHODCALLTYPE hCreateDevice(IDirect3D9 *d3d, UINT a, D3DDEVTYPE t, HWND w, DWORD f, D3DPRESENT_PARAMETERS *pp, IDirect3DDevice9 **out) {
+  retarget_for_window(w, pp);
   fix_pp(pp, "CreateDevice");
   HRESULT hr = g_origCreateDevice(d3d, a, t, w, f, pp, out);
   if (SUCCEEDED(hr) && out && *out && !g_origReset) {
@@ -712,7 +761,7 @@ static void init_patch(void) {
   if (g_jumpScale <= 0.0f) g_jumpScale = 1.0f;
   if (g_jumpScale != 1.0f || g_noTrail) install_jump_fix(base, nt);
   if (g_noTrail) logf_("rastro do personagem desligado (DisableTrail=1)");
-  logf_("RaymanFPS v1.0 | OK: alvo %.2f FPS, dt %.6f s (fps@%p dt@%p fps2@%p dt2@%p)",
+  logf_("RaymanFPS v1.1 | OK: alvo %.2f FPS, dt %.6f s (fps@%p dt@%p fps2@%p dt2@%p)",
         g_target, 1.0f / g_target, g_fps, g_dt, g_fps2, g_dt2);
   HANDLE h = CreateThread(NULL, 0, watcher, NULL, 0, NULL);
   if (h) CloseHandle(h);

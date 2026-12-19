@@ -1,4 +1,4 @@
-# RaymanFPS v1.0 — Rayman Origins frame rate unlock (1:1)
+# RaymanFPS v1.1 — Rayman Origins frame rate unlock (1:1)
 
 [Português](#português) · [English](#english)
 
@@ -9,7 +9,7 @@
 Mod em forma de DLL (`version.dll`) que destrava o FPS do **Rayman Origins Enhanced Edition** (Steam, 64 bits) e mantém o jogo **1:1**: a física, os pulos, as animações e a câmera se comportam como a 60 FPS, só que muito mais suaves.
 
 ### O que o mod faz
-- Destrava o FPS. Por padrão segue o monitor: 240 Hz vira 237 FPS, dentro da faixa do G-Sync/FreeSync.
+- Destrava o FPS. Por padrão detecta sozinho os Hz do monitor onde o jogo abre (qualquer monitor) e, com V-Sync desligado, fica 5% abaixo para ficar dentro da faixa do G-Sync/FreeSync: 240 Hz = 228 FPS, 165 Hz = 156, 144 Hz = 136.
 - Ajusta a lógica do jogo para o novo FPS (passo de tempo 1/FPS, no estilo dos mods de Nioh).
 - Corrige o pulo, o pulo na parede, os impulsos e os empurrões de golpes, que eram aplicados "por quadro".
 - Corrige animações presas em 60: a pose passa a mudar a cada quadro.
@@ -25,7 +25,7 @@ Mod em forma de DLL (`version.dll`) que destrava o FPS do **Rayman Origins Enhan
 1. Baixe o `.zip` da página [Releases](../../releases) ou a pasta `dist/`.
 2. Copie **`version.dll`** e **`RaymanFPS.ini`** para a pasta do jogo, a mesma do `Rayman_Origins_Enhanced_Edition.exe`. No Steam: botão direito no jogo → Gerenciar → Ver arquivos locais.
 3. Abra o jogo normalmente.
-4. Para conferir, o arquivo `RaymanFPS.log` aparece na pasta do jogo com a linha `RaymanFPS v1.0 | OK: alvo ... FPS`.
+4. Para conferir, o arquivo `RaymanFPS.log` aparece na pasta do jogo com a linha `RaymanFPS v1.1 | OK: alvo ... FPS`.
 
 ### Configuração (`RaymanFPS.ini`)
 | Opção | O que faz |
@@ -33,7 +33,8 @@ Mod em forma de DLL (`version.dll`) que destrava o FPS do **Rayman Origins Enhan
 | `TargetFPS` | `0` detecta o monitor (recomendado). Ou um valor fixo: `120`, `144`, `165`... |
 | `Enabled` | `0` desliga o mod. |
 | `VSync` | `0` desliga o V-Sync do jogo (para G-Sync/FreeSync). `1` deixa o V-Sync normal. |
-| `VRRCapMargin` | Com `VSync=0`, limita em Hz do monitor menos este valor (padrão 3). |
+| `VRRCapPercent` | Com `VSync=0`, o FPS fica esta % abaixo dos Hz do monitor (padrão 5). |
+| `VRRCapMargin` | Quadros extras para tirar do limite (padrão 0). |
 | `JumpFix` | Correção do pulo. `auto:0.962` foi calibrado comparando com 60 FPS. |
 | `SmoothAnim` | `1` deixa as animações suaves, sem travar em 60. |
 | `DisableTrail` | `1` esconde o rastro atrás do personagem. |
@@ -67,7 +68,7 @@ x86_64-w64-mingw32-gcc -O2 -Wall -shared -s -o version.dll src/raymanfps.c src/v
 A DLL mod (`version.dll`) that unlocks the frame rate of **Rayman Origins Enhanced Edition** (Steam, 64-bit) and keeps the game **1:1**: physics, jumps, animations and camera behave like at 60 FPS, just much smoother.
 
 ### What it does
-- Unlocks the frame rate. By default it follows your monitor: 240 Hz becomes 237 FPS, inside the G-Sync/FreeSync range.
+- Unlocks the frame rate. By default it detects the refresh rate of the monitor the game opens on (any monitor) and, with V-Sync off, caps 5% below it to stay inside the G-Sync/FreeSync range: 240 Hz = 228 FPS, 165 Hz = 156, 144 Hz = 136.
 - Runs the game logic at the new rate (time step 1/FPS, in the style of the Nioh FPS mods).
 - Fixes jump, wall jump, impulses and hit pushes, which were applied "per tick".
 - Fixes animations stuck at 60: poses now update every frame.
@@ -83,7 +84,7 @@ A DLL mod (`version.dll`) that unlocks the frame rate of **Rayman Origins Enhanc
 1. Download the `.zip` from [Releases](../../releases), or the `dist/` folder.
 2. Copy **`version.dll`** and **`RaymanFPS.ini`** into the game folder, next to `Rayman_Origins_Enhanced_Edition.exe`. In Steam: right-click the game → Manage → Browse local files.
 3. Start the game as usual.
-4. To check that it works, a `RaymanFPS.log` file appears in the game folder with the line `RaymanFPS v1.0 | OK: alvo ... FPS`.
+4. To check that it works, a `RaymanFPS.log` file appears in the game folder with the line `RaymanFPS v1.1 | OK: alvo ... FPS`.
 
 ### Settings (`RaymanFPS.ini`)
 | Option | What it does |
@@ -91,7 +92,8 @@ A DLL mod (`version.dll`) that unlocks the frame rate of **Rayman Origins Enhanc
 | `TargetFPS` | `0` auto-detects the monitor (recommended). Or a fixed value: `120`, `144`, `165`... |
 | `Enabled` | `0` turns the mod off. |
 | `VSync` | `0` turns the game's V-Sync off (for G-Sync/FreeSync). `1` keeps normal V-Sync. |
-| `VRRCapMargin` | With `VSync=0`, caps at monitor Hz minus this value (default 3). |
+| `VRRCapPercent` | With `VSync=0`, the FPS is this % below the monitor Hz (default 5). |
+| `VRRCapMargin` | Extra frames to remove from the cap (default 0). |
 | `JumpFix` | Jump fix. `auto:0.962` was calibrated against 60 FPS. |
 | `SmoothAnim` | `1` makes animations smooth instead of locked to 60. |
 | `DisableTrail` | `1` hides the trail behind the character. |
