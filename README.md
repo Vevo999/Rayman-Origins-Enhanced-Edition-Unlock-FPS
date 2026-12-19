@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.png" alt="Rayman Origins FPS Unlock" width="100%"></p>
+
 # RaymanFPS v1.1 — Rayman Origins frame rate unlock (1:1)
 
 ## Download
